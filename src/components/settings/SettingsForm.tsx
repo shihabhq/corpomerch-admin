@@ -54,7 +54,7 @@ export function SettingsForm({ defaults }: { defaults: Values }) {
             label="WhatsApp number"
             htmlFor="whatsappNumber"
             required
-            hint="Digits only, with country code — e.g. 8801612170202. Every inquiry on the site goes here."
+            hint="Digits only, with country code — e.g. 8801633584905. Every inquiry on the site goes here."
             className="sm:col-span-2"
           >
             <div className="relative">

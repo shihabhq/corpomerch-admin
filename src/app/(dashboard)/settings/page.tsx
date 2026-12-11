@@ -21,9 +21,9 @@ export default async function SettingsPage() {
       />
       <SettingsForm
         defaults={{
-          whatsappNumber: settings?.whatsappNumber ?? "8801612170202",
+          whatsappNumber: settings?.whatsappNumber ?? "8801633584905",
           contactEmail: settings?.contactEmail ?? "backstageltd.int@gmail.com",
-          contactPhone: settings?.contactPhone ?? "+880 1612-170202",
+          contactPhone: settings?.contactPhone ?? "+880 1633-584905",
           addressLine:
             settings?.addressLine ??
             "Shop 128, 68-69 Concept Tower, Greenroad, Panthapath",

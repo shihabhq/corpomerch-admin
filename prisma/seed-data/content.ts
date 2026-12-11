@@ -15,9 +15,9 @@
 
 export const siteSettings = {
   id: 1,
-  whatsappNumber: "8801612170202",
+  whatsappNumber: "8801633584905",
   contactEmail: "backstageltd.int@gmail.com",
-  contactPhone: "+880 1612-170202",
+  contactPhone: "+880 1633-584905",
   addressLine: "Shop 128, 68-69 Concept Tower, Greenroad, Panthapath",
   addressCity: "Dhaka 1205, Bangladesh",
   mapUrl: "https://maps.google.com/?q=Concept+Tower+Green+Road+Panthapath+Dhaka",
