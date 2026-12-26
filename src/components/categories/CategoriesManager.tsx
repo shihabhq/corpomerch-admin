@@ -25,6 +25,8 @@ export interface CategoryRow {
   slug: string;
   parentId: string | null;
   description: string | null;
+  seoTitle: string | null;
+  seoDescription: string | null;
   iconKey: string | null;
   sortOrder: number;
   status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
@@ -49,6 +51,8 @@ export function CategoriesManager({ categories }: { categories: CategoryRow[] })
       slug: "",
       parentId,
       description: "",
+      seoTitle: "",
+      seoDescription: "",
       iconKey: "",
       sortOrder: categories.length * 10,
       status: "PUBLISHED",
@@ -64,6 +68,8 @@ export function CategoriesManager({ categories }: { categories: CategoryRow[] })
         slug: draft.slug || undefined,
         parentId: draft.parentId ?? null,
         description: draft.description ?? null,
+        seoTitle: draft.seoTitle ?? null,
+        seoDescription: draft.seoDescription ?? null,
         iconKey: draft.iconKey ?? null,
         sortOrder: draft.sortOrder ?? 0,
         status: draft.status ?? "PUBLISHED",
@@ -237,7 +243,7 @@ export function CategoriesManager({ categories }: { categories: CategoryRow[] })
               label="Description"
               htmlFor="cat-desc"
               className="sm:col-span-2"
-              hint="Shown on the category page and used as its meta description."
+              hint="The opening of the category page: what it is and who it is for. The website adds the minimum, time and delivery itself."
             >
               <Textarea
                 id="cat-desc"
@@ -245,6 +251,37 @@ export function CategoriesManager({ categories }: { categories: CategoryRow[] })
                 value={draft.description ?? ""}
                 onChange={(e) =>
                   setDraft((d) => ({ ...d, description: e.target.value }))
+                }
+              />
+            </Field>
+
+            <Field
+              label="Google title"
+              htmlFor="cat-seo-title"
+              className="sm:col-span-2"
+              hint={`${(draft.seoTitle ?? "").length} characters. Keep it under 60, without the company name or a price.`}
+            >
+              <Input
+                id="cat-seo-title"
+                value={draft.seoTitle ?? ""}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, seoTitle: e.target.value }))
+                }
+              />
+            </Field>
+
+            <Field
+              label="Google description"
+              htmlFor="cat-seo-desc"
+              className="sm:col-span-2"
+              hint={`${(draft.seoDescription ?? "").length} characters. Aim for 120 to 155, without a price.`}
+            >
+              <Textarea
+                id="cat-seo-desc"
+                rows={3}
+                value={draft.seoDescription ?? ""}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, seoDescription: e.target.value }))
                 }
               />
             </Field>

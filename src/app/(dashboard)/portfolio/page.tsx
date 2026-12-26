@@ -92,6 +92,20 @@ export default async function PortfolioAdminPage() {
             wide: true,
           },
           {
+            name: "seoTitle",
+            label: "Google title",
+            type: "text",
+            wide: true,
+            hint: "Under 60 characters, without the company name. Leave blank to use the title above.",
+          },
+          {
+            name: "seoDescription",
+            label: "Google description",
+            type: "textarea",
+            wide: true,
+            hint: "120 to 155 characters. Leave blank to use the summary.",
+          },
+          {
             name: "coverPath",
             label: "Cover image path",
             type: "text",

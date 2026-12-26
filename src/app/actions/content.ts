@@ -77,6 +77,8 @@ export async function saveCategory(input: {
   slug?: string;
   parentId?: string | null;
   description?: string | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
   iconKey?: string | null;
   sortOrder: number;
   status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
@@ -91,6 +93,9 @@ export async function saveCategory(input: {
     slug: (input.slug?.trim() || slugify(input.name)).toLowerCase(),
     parentId: input.parentId || null,
     description: input.description || null,
+    // The website falls back to its own text only when these are null.
+    seoTitle: input.seoTitle?.trim() || null,
+    seoDescription: input.seoDescription?.trim() || null,
     iconKey: input.iconKey || null,
     sortOrder: input.sortOrder,
     status: input.status,
@@ -321,6 +326,8 @@ export async function saveContent(
           eventType: str("eventType"),
           summary: str("summary"),
           description: str("description"),
+          seoTitle: str("seoTitle")?.trim() || null,
+          seoDescription: str("seoDescription")?.trim() || null,
           eventDate: input.eventDate ? new Date(String(input.eventDate)) : null,
           coverPath: str("coverPath"),
           status: (str("status") ?? "DRAFT") as "DRAFT" | "PUBLISHED" | "ARCHIVED",
