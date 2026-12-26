@@ -326,6 +326,7 @@ Plain "WhatsApp us" links are counted in Vercel Analytics, not saved here.
 
 **Case studies** show the client's name only when `clientApproved` is on.
 
-**SEO fields** on products accept a `{price}` token, filled with the current lowest price. The form and
-the dashboard warn when someone types a taka amount. `src/lib/seo-text.ts` has a twin in the
+**SEO fields** exist on products, categories and case studies. Blank means the website writes its own.
+Only products accept a `{price}` token, filled with the current lowest price. The product form and the
+dashboard warn when someone types a taka amount. `src/lib/seo-text.ts` has a twin in the
 storefront; change both.
