@@ -120,14 +120,21 @@ export default async function InquiryDetailPage(
                   <li key={item.id} className="px-5 py-3.5">
                     <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0">
-                        <a
-                          href={`${storefront}/products/${item.productSlugSnapshot}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-sm font-medium text-ink hover:text-brand"
-                        >
-                          {item.productNameSnapshot}
-                        </a>
+                        {item.productSlugSnapshot ? (
+                          <a
+                            href={`${storefront}/products/${item.productSlugSnapshot}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-sm font-medium text-ink hover:text-brand"
+                          >
+                            {item.productNameSnapshot}
+                          </a>
+                        ) : (
+                          // Picked on the website, but has no product page.
+                          <span className="text-sm font-medium text-ink">
+                            {item.productNameSnapshot}
+                          </span>
+                        )}
                         {options.length > 0 ? (
                           <p className="mt-0.5 text-xs text-muted">
                             {options.map((o) => `${o.option}: ${o.value}`).join(" · ")}
