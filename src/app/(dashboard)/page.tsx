@@ -13,6 +13,7 @@ import {
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge, Button, Card, CardHeader, EmptyState } from "@/components/ui";
 import { getCatalogueHealth } from "@/lib/health";
+import { SOURCE_LABELS } from "@/lib/inquiry-labels";
 import { prisma } from "@/lib/prisma";
 import { formatBDT } from "@/lib/utils";
 
@@ -151,7 +152,7 @@ export default async function DashboardPage() {
               <EmptyState
                 icon={<Inbox className="size-8" />}
                 title="No inquiries yet"
-                description="They will appear here the moment someone presses Send Inquiry on the storefront."
+                description="They appear here the moment someone sends a brief from the website."
               />
             </div>
           ) : (
@@ -175,7 +176,7 @@ export default async function DashboardPage() {
                         {inquiry.name || inquiry.company || "Anonymous"} ·{" "}
                         {inquiry._count.items} item
                         {inquiry._count.items === 1 ? "" : "s"} ·{" "}
-                        {inquiry.source.toLowerCase()}
+                        {SOURCE_LABELS[inquiry.source]}
                       </p>
                     </div>
                     <div className="shrink-0 text-right">

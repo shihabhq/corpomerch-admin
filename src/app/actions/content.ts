@@ -309,6 +309,15 @@ export async function saveContent(
           title: String(input.title),
           slug: (str("slug") ?? slugify(String(input.title))).toLowerCase(),
           client: str("client"),
+          clientApproved: bool("clientApproved"),
+          industry: str("industry"),
+          services: (str("services") ?? "")
+            .split(",")
+            .map((service) => service.trim())
+            .filter(Boolean),
+          quantityNote: str("quantityNote"),
+          leadTimeNote: str("leadTimeNote"),
+          isFeatured: bool("isFeatured"),
           eventType: str("eventType"),
           summary: str("summary"),
           description: str("description"),

@@ -7,6 +7,15 @@ import { InquiryDetailPanel } from "@/components/inquiries/InquiryDetailPanel";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge, Card, CardHeader } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
+import {
+  CHANNELS,
+  DELIVERY_SCOPES,
+  HEARD_FROM,
+  labelFor,
+  QUANTITY_BANDS,
+  SOURCE_LABELS,
+  USE_CASES,
+} from "@/lib/inquiry-labels";
 import { prisma } from "@/lib/prisma";
 import { formatBDT, formatQty } from "@/lib/utils";
 import { STATUS_TONE } from "@/components/inquiries/InquiriesTable";
@@ -40,6 +49,38 @@ export default async function InquiryDetailPage(
 
   if (!inquiry) notFound();
 
+  const utm = Object.entries((inquiry.utm ?? {}) as Record<string, string>)
+    .map(([key, value]) => `${key}: ${value}`)
+    .join(", ");
+  const brief: [string, string | null][] = [
+    ["For", labelFor(USE_CASES, inquiry.useCase)],
+    ["Rough quantity", labelFor(QUANTITY_BANDS, inquiry.quantityBand)],
+    [
+      "Needed by",
+      inquiry.neededBy?.toLocaleDateString("en-GB", {
+        dateStyle: "long",
+        timeZone: "UTC",
+      }) ?? null,
+    ],
+    ["Budget per piece or set", inquiry.budgetNote],
+    ["Delivery", labelFor(DELIVERY_SCOPES, inquiry.deliveryScope)],
+    [
+      "Artwork",
+      inquiry.artworkReady === null
+        ? null
+        : inquiry.artworkReady
+          ? "Ready"
+          : "Not ready yet",
+    ],
+  ];
+  const origin: [string, string | null][] = [
+    ["Channel", labelFor(CHANNELS, inquiry.channel)],
+    ["They say", labelFor(HEARD_FROM, inquiry.heardFrom)],
+    ["First page", inquiry.landingPath],
+    ["First referrer", inquiry.firstReferrer],
+    ["Campaign", utm || null],
+  ];
+
   const storefront = process.env.STOREFRONT_URL ?? "http://localhost:3000";
 
   return (
@@ -54,7 +95,7 @@ export default async function InquiryDetailPage(
 
       <PageHeader
         title={`#${inquiry.ref}`}
-        description={`${inquiry.source.toLowerCase()} · ${inquiry.createdAt.toLocaleString("en-GB", {
+        description={`${SOURCE_LABELS[inquiry.source]} · ${inquiry.createdAt.toLocaleString("en-GB", {
           dateStyle: "full",
           timeStyle: "short",
         })}`}
@@ -63,6 +104,8 @@ export default async function InquiryDetailPage(
 
       <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr] lg:items-start">
         <div className="space-y-6">
+          <Facts title="Brief" rows={brief} />
+
           <Card>
             <CardHeader
               title="What they asked for"
@@ -91,10 +134,13 @@ export default async function InquiryDetailPage(
                           </p>
                         ) : null}
                         <p className="mt-1 text-xs tabular-nums text-body">
-                          {formatQty(item.quantity.toNumber(), item.unitSnapshot)}
-                          {item.unitPrice
-                            ? ` @ ${formatBDT(item.unitPrice.toNumber())}`
-                            : " — price on request"}
+                          {item.quantity.isZero()
+                            ? "Quantity not given"
+                            : `${formatQty(item.quantity.toNumber(), item.unitSnapshot)}${
+                                item.unitPrice
+                                  ? ` @ ${formatBDT(item.unitPrice.toNumber())}`
+                                  : ", price on request"
+                              }`}
                         </p>
                         {item.note ? (
                           <p className="mt-1.5 rounded-lg bg-surface px-2.5 py-1.5 text-xs text-muted">
@@ -151,6 +197,8 @@ export default async function InquiryDetailPage(
             </dl>
           </Card>
 
+          <Facts title="How they found us" rows={origin} />
+
           <InquiryDetailPanel
             id={inquiry.id}
             ref_={inquiry.ref}
@@ -184,5 +232,31 @@ export default async function InquiryDetailPage(
         </div>
       </div>
     </>
+  );
+}
+
+/** Left out when nothing was given, as on inquiries from before the brief. */
+function Facts({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: [label: string, value: string | null][];
+}) {
+  const given = rows.filter(([, value]) => value);
+  if (given.length === 0) return null;
+
+  return (
+    <Card>
+      <CardHeader title={title} />
+      <dl className="divide-y divide-line">
+        {given.map(([label, value]) => (
+          <div key={label} className="flex gap-3 px-5 py-2.5 text-xs">
+            <dt className="w-32 shrink-0 text-muted">{label}</dt>
+            <dd className="min-w-0 flex-1 break-words text-ink">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
   );
 }

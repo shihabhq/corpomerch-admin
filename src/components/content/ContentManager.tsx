@@ -237,7 +237,12 @@ export function ContentManager({
                     key={field.name}
                     className="flex items-center justify-between rounded-lg bg-surface px-3 py-2.5 sm:col-span-2"
                   >
-                    <Label htmlFor={id}>{field.label}</Label>
+                    <div>
+                      <Label htmlFor={id}>{field.label}</Label>
+                      {field.hint ? (
+                        <p className="text-xs text-muted">{field.hint}</p>
+                      ) : null}
+                    </div>
                     <Switch
                       id={id}
                       checked={Boolean(value)}

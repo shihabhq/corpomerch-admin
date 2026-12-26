@@ -23,11 +23,12 @@ export default async function PortfolioAdminPage() {
         rows={rows.map((row) => ({
           ...row,
           eventDate: row.eventDate ? row.eventDate.toISOString() : "",
+          services: row.services.join(", "),
         }))}
         title="Portfolio entry"
         emptyTitle="No case studies yet"
         emptyDescription="Write up a recent event: what it was, what you supplied and in what quantities."
-        defaults={{ status: "DRAFT" }}
+        defaults={{ status: "DRAFT", isFeatured: false, clientApproved: false }}
         fields={[
           {
             name: "title",
@@ -43,6 +44,39 @@ export default async function PortfolioAdminPage() {
             hint: "Leave blank to generate from the title.",
           },
           { name: "client", label: "Client", type: "text", inList: true },
+          {
+            name: "clientApproved",
+            label: "Client agreed to be named",
+            type: "switch",
+            hint: "While this is off, the website leaves the client's name out.",
+          },
+          {
+            name: "industry",
+            label: "Industry",
+            type: "text",
+            placeholder: "Consumer goods",
+          },
+          {
+            name: "services",
+            label: "What we did",
+            type: "text",
+            placeholder: "Sourcing, branding, packing",
+            hint: "Separate with commas.",
+          },
+          {
+            name: "quantityNote",
+            label: "Quantity",
+            type: "text",
+            placeholder: "1,200 kits",
+            hint: "The real figure only.",
+          },
+          {
+            name: "leadTimeNote",
+            label: "Time taken",
+            type: "text",
+            placeholder: "9 working days",
+            hint: "The real figure only.",
+          },
           {
             name: "eventType",
             label: "Event type",
@@ -74,6 +108,7 @@ export default async function PortfolioAdminPage() {
               { value: "ARCHIVED", label: "Archived" },
             ],
           },
+          { name: "isFeatured", label: "Show on the homepage", type: "switch" },
           { name: "sortOrder", label: "Sort order", type: "number" },
         ]}
       />

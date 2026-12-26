@@ -149,6 +149,7 @@ async function publishChanges(before: PublicState, ids: string[]) {
       paths: [
         "/",
         "/products",
+        "/request-quote",
         "/sitemap.xml",
         ...before.flatMap((row) => row.paths),
         ...after.flatMap((row) => row.paths),

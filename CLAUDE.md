@@ -196,7 +196,7 @@ visible in the form and aggregated on the dashboard:
 | `/` | Dashboard: counts, inquiries over time, top-inquired products, recent inquiries, and the data-health warning list from §5 |
 | `/products` | TanStack Table — server-side search/filter/sort/pagination. **Never fetch every product with all relations**; that is exactly what the reference admin does and it will not scale. Bulk publish / unpublish / delete, row duplicate. |
 | `/categories` | dnd-kit tree, reorder and re-parent, max depth 2 |
-| `/inquiries` | Inbox with pipeline `NEW → CONTACTED → QUOTED → WON → LOST` (+`SPAM`), assignee, internal notes, "Reply on WhatsApp" deep link, CSV export |
+| `/inquiries` | Inbox with pipeline `NEW → CONTACTED → QUOTED → WON → LOST` (+`SPAM`), assignee, internal notes, "Reply on WhatsApp" deep link, filters for channel, purpose and deadline, CSV export of the filtered list. New inquiries older than one working day (Fridays do not count) are highlighted |
 | `/portfolio` `/partners` `/banners` `/testimonials` `/faqs` | Straightforward CRUD with image upload and drag-order |
 | `/settings` | `SiteSetting` singleton — WhatsApp number, contact block, SEO defaults, socials |
 | `/users` | `AdminUser` CRUD; deactivate rather than delete |
@@ -306,7 +306,8 @@ npx prisma studio                               live database, look but do not e
 - Everything goes through `notifyStorefront()` in `src/lib/storefront.ts`. It checks `response.ok` and
   returns a warning. Pass it back as `warning` in the `ActionResult` and show it with
   `toast.warning`. Never swallow it.
-- Saving a product refreshes its page, its categories, `/products`, `/` and `/sitemap.xml`.
+- Saving a product refreshes its page, its categories, `/products`, `/request-quote`, `/` and
+  `/sitemap.xml`.
 - Categories and site settings appear on every page, so they send `{ everything: true }`.
 
 **Addresses**
@@ -316,6 +317,14 @@ npx prisma studio                               live database, look but do not e
 
 **Site settings** are the source for phone, WhatsApp, email, address and social links. The storefront
 uses its own constants only when a field is blank.
+
+**Inquiries** arrive from the brief at `/request-quote`. `clientKey` is one request: sending it again
+updates the same row while its status is `NEW`. A quantity of 0 means the customer did not give one.
+The answers and channels are saved as codes. `src/lib/inquiry-labels.ts` names them and has a twin in
+the storefront (`src/data/brief.ts` and `src/lib/attribution.ts`); change both, and never reuse a code.
+Plain "WhatsApp us" links are counted in Vercel Analytics, not saved here.
+
+**Case studies** show the client's name only when `clientApproved` is on.
 
 **SEO fields** on products accept a `{price}` token, filled with the current lowest price. The form and
 the dashboard warn when someone types a taka amount. `src/lib/seo-text.ts` has a twin in the

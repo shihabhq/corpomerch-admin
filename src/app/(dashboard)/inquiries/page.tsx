@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/layout/PageHeader";
 import { InquiriesTable } from "@/components/inquiries/InquiriesTable";
+import { inquiryWhere, overdueSince } from "@/lib/inquiry-filters";
+import { labelFor, SOURCE_LABELS, USE_CASES, CHANNELS } from "@/lib/inquiry-labels";
 import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = { title: "Inquiries" };
@@ -17,24 +19,25 @@ export default async function InquiriesPage(props: PageProps<"/inquiries">) {
   };
 
   const status = one("status");
-  const q = one("q")?.trim() ?? "";
   const page = Math.max(1, Number(one("page")) || 1);
 
+  const now = new Date();
+  const overdue = overdueSince(now);
+  const filters = inquiryWhere(
+    {
+      q: one("q"),
+      channel: one("channel"),
+      purpose: one("purpose"),
+      due: one("due"),
+      waiting: one("waiting"),
+    },
+    now,
+  );
   const where = {
-    ...(status ? { status: status as never } : {}),
-    ...(q
-      ? {
-          OR: [
-            { ref: { contains: q, mode: "insensitive" as const } },
-            { name: { contains: q, mode: "insensitive" as const } },
-            { company: { contains: q, mode: "insensitive" as const } },
-            { phone: { contains: q } },
-          ],
-        }
-      : {}),
+    AND: [filters, status ? { status: status as never } : {}],
   };
 
-  const [rows, total, counts] = await Promise.all([
+  const [rows, total, counts, waiting] = await Promise.all([
     prisma.inquiry.findMany({
       where,
       orderBy: { createdAt: "desc" },
@@ -48,38 +51,57 @@ export default async function InquiriesPage(props: PageProps<"/inquiries">) {
         name: true,
         company: true,
         phone: true,
+        useCase: true,
+        neededBy: true,
+        channel: true,
         totalEstimate: true,
         createdAt: true,
         items: { select: { productNameSnapshot: true, quantity: true } },
       },
     }),
     prisma.inquiry.count({ where }),
-    prisma.inquiry.groupBy({ by: ["status"], _count: { _all: true } }),
+    // Same filters, so the numbers on the status tabs match the list.
+    prisma.inquiry.groupBy({
+      by: ["status"],
+      where: filters,
+      _count: { _all: true },
+    }),
+    prisma.inquiry.count({
+      where: { status: "NEW", createdAt: { lte: overdue } },
+    }),
   ]);
 
   return (
     <>
       <PageHeader
         title="Inquiries"
-        description="Every WhatsApp quote request, logged as it was sent."
+        description="Every brief sent from the website. Questions sent through a plain WhatsApp link are not listed here."
       />
       <InquiriesTable
         inquiries={rows.map((r) => ({
           id: r.id,
           ref: r.ref,
           status: r.status,
-          source: r.source,
+          source: SOURCE_LABELS[r.source],
           name: r.name,
           company: r.company,
           phone: r.phone,
+          purpose: labelFor(USE_CASES, r.useCase),
+          channel: labelFor(CHANNELS, r.channel),
+          neededBy: r.neededBy?.toISOString() ?? null,
+          overdue: r.status === "NEW" && r.createdAt <= overdue,
           totalEstimate: r.totalEstimate?.toNumber() ?? null,
           createdAt: r.createdAt.toISOString(),
           summary: r.items
-            .map((i) => `${i.productNameSnapshot} ×${i.quantity.toString()}`)
+            .map((i) =>
+              i.quantity.isZero()
+                ? i.productNameSnapshot
+                : `${i.productNameSnapshot} ×${i.quantity.toString()}`,
+            )
             .join(", "),
-          itemCount: r.items.length,
         }))}
         total={total}
+        waiting={waiting}
         page={page}
         perPage={PER_PAGE}
         statusCounts={Object.fromEntries(counts.map((c) => [c.status, c._count._all]))}
