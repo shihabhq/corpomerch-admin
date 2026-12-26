@@ -67,7 +67,7 @@ export function LoginForm() {
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@backstage.com"
+          placeholder="you@example.com"
         />
       </Field>
 

@@ -3,6 +3,16 @@
 import { revalidatePath } from "next/cache";
 
 import { assertAdmin } from "@/lib/auth";
+import { inquiryWhere, type InquiryFilters } from "@/lib/inquiry-filters";
+import {
+  CHANNELS,
+  DELIVERY_SCOPES,
+  HEARD_FROM,
+  labelFor,
+  QUANTITY_BANDS,
+  SOURCE_LABELS,
+  USE_CASES,
+} from "@/lib/inquiry-labels";
 import { prisma } from "@/lib/prisma";
 import type { ActionResult } from "@/app/actions/products";
 
@@ -61,20 +71,23 @@ export async function bulkUpdateInquiryStatus(
 
 /** CSV export of the current filter. Returned as a string for the browser to save. */
 export async function exportInquiriesCsv(
-  status?: InquiryStatusValue,
+  filters: InquiryFilters & { status?: string } = {},
 ): Promise<ActionResult<string>> {
   const auth = await assertAdmin();
   if (!auth.ok) return { ok: false, error: auth.error };
 
+  const status = STATUSES.find((s) => s === filters.status);
   const inquiries = await prisma.inquiry.findMany({
-    where: status ? { status } : {},
+    where: { AND: [inquiryWhere(filters, new Date()), status ? { status } : {}] },
     orderBy: { createdAt: "desc" },
     take: 5000,
     include: { items: true },
   });
 
   const escape = (value: unknown) => {
-    const s = value === null || value === undefined ? "" : String(value);
+    let s = value === null || value === undefined ? "" : String(value);
+    // Customers type these. Excel would run a cell that starts like a formula.
+    if (/^[=+\-@\t\r]/.test(s) && !/^\+[\d\s-]+$/.test(s)) s = `'${s}`;
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
 
@@ -87,6 +100,17 @@ export async function exportInquiriesCsv(
     "company",
     "phone",
     "email",
+    "for",
+    "rough_quantity",
+    "needed_by",
+    "budget",
+    "delivery",
+    "artwork_ready",
+    "heard_from",
+    "channel",
+    "landing_page",
+    "first_referrer",
+    "message",
     "total_estimate",
     "items",
     "detail",
@@ -97,11 +121,22 @@ export async function exportInquiriesCsv(
       inquiry.ref,
       inquiry.createdAt.toISOString(),
       inquiry.status,
-      inquiry.source,
+      SOURCE_LABELS[inquiry.source],
       inquiry.name,
       inquiry.company,
       inquiry.phone,
       inquiry.email,
+      labelFor(USE_CASES, inquiry.useCase),
+      labelFor(QUANTITY_BANDS, inquiry.quantityBand),
+      inquiry.neededBy?.toISOString().slice(0, 10),
+      inquiry.budgetNote,
+      labelFor(DELIVERY_SCOPES, inquiry.deliveryScope),
+      inquiry.artworkReady === null ? "" : inquiry.artworkReady ? "yes" : "no",
+      labelFor(HEARD_FROM, inquiry.heardFrom),
+      labelFor(CHANNELS, inquiry.channel),
+      inquiry.landingPath,
+      inquiry.firstReferrer,
+      inquiry.message,
       inquiry.totalEstimate?.toString() ?? "",
       inquiry.items.length,
       inquiry.items

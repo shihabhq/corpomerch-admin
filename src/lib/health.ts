@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
+import { hasTypedPrice } from "@/lib/seo-text";
 
 /**
  * Catalogue data-health warnings.
@@ -36,6 +37,8 @@ export async function getCatalogueHealth(
       moq: true,
       description: true,
       shortDescription: true,
+      seoTitle: true,
+      seoDescription: true,
       specs: true,
       primaryImageId: true,
       pricingMode: true,
@@ -123,6 +126,16 @@ export async function getCatalogueHealth(
           message: `${option.name}: ${missing} has no image while other values do — customers will see the shared gallery instead.`,
         });
       }
+    }
+
+    // ── Search text ──
+    if (hasTypedPrice(p.seoTitle) || hasTypedPrice(p.seoDescription)) {
+      issues.push({
+        ...base,
+        severity: "warning",
+        kind: "seo-typed-price",
+        message: "The SEO title or description has a typed price. Use {price} so it stays correct.",
+      });
     }
 
     // ── Publish readiness ──

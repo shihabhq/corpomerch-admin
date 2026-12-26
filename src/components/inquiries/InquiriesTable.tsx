@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Download, Inbox, Search, X } from "lucide-react";
+import { Clock4, Download, Inbox, Search, X } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -12,6 +12,8 @@ import {
   type InquiryStatusValue,
 } from "@/app/actions/inquiries";
 import { Badge, Button, Card, Checkbox, EmptyState, Input } from "@/components/ui";
+import { DUE_OPTIONS } from "@/lib/inquiry-filters";
+import { CHANNELS, USE_CASES } from "@/lib/inquiry-labels";
 import { cn, formatBDT } from "@/lib/utils";
 
 export interface InquiryRow {
@@ -22,10 +24,14 @@ export interface InquiryRow {
   name: string | null;
   company: string | null;
   phone: string | null;
+  purpose: string | null;
+  channel: string | null;
+  neededBy: string | null;
+  /** New for more than one working day. */
+  overdue: boolean;
   totalEstimate: number | null;
   createdAt: string;
   summary: string;
-  itemCount: number;
 }
 
 export const STATUS_TONE = {
@@ -47,15 +53,32 @@ export const PIPELINE: InquiryStatusValue[] = [
   "SPAM",
 ];
 
+const FILTERS: { key: string; label: string; options: [string, string][] }[] = [
+  {
+    key: "purpose",
+    label: "Any purpose",
+    options: [...Object.entries(USE_CASES), ["unknown", "Not given"]],
+  },
+  {
+    key: "channel",
+    label: "Any channel",
+    options: [...Object.entries(CHANNELS), ["unknown", "Not recorded"]],
+  },
+  { key: "due", label: "Any deadline", options: Object.entries(DUE_OPTIONS) },
+];
+
 export function InquiriesTable({
   inquiries,
   total,
+  waiting,
   page,
   perPage,
   statusCounts,
 }: {
   inquiries: InquiryRow[];
   total: number;
+  /** All new inquiries that have waited too long, on every page. */
+  waiting: number;
   page: number;
   perPage: number;
   statusCounts: Record<string, number>;
@@ -69,6 +92,8 @@ export function InquiriesTable({
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
 
   const activeStatus = searchParams.get("status");
+  const onlyWaiting = searchParams.get("waiting") === "1";
+  const allCount = Object.values(statusCounts).reduce((sum, n) => sum + n, 0);
   const pageCount = Math.max(1, Math.ceil(total / perPage));
 
   function write(updates: Record<string, string | null>) {
@@ -85,7 +110,7 @@ export function InquiriesTable({
   function handleExport() {
     startTransition(async () => {
       const result = await exportInquiriesCsv(
-        (activeStatus as InquiryStatusValue) ?? undefined,
+        Object.fromEntries(searchParams.entries()),
       );
       if (!result.ok) {
         toast.error(result.error);
@@ -104,6 +129,29 @@ export function InquiriesTable({
 
   return (
     <Card>
+      {waiting > 0 || onlyWaiting ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-warning-tint px-4 py-3">
+          <Clock4 className="size-4 shrink-0 text-warning" aria-hidden />
+          <p className="text-sm text-ink">
+            {waiting === 1
+              ? "1 new inquiry has waited more than one working day."
+              : `${waiting} new inquiries have waited more than one working day.`}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              write(
+                onlyWaiting ? { waiting: null } : { waiting: "1", status: null },
+              )
+            }
+          >
+            {onlyWaiting ? "Show all" : "Show them"}
+          </Button>
+        </div>
+      ) : null}
+
       <div className="flex flex-col gap-3 border-b border-line p-4 lg:flex-row lg:items-center">
         <form
           onSubmit={(e) => {
@@ -150,6 +198,31 @@ export function InquiriesTable({
         </Button>
       </div>
 
+      <div className="flex flex-wrap gap-2 border-b border-line px-4 py-2.5">
+        {FILTERS.map(({ key, label, options }) => {
+          const value = searchParams.get(key) ?? "";
+          return (
+            <select
+              key={key}
+              value={value}
+              onChange={(e) => write({ [key]: e.target.value })}
+              aria-label={label}
+              className={cn(
+                "h-9 max-w-full rounded-lg border bg-white px-2.5 text-xs font-medium text-ink",
+                value ? "border-brand" : "border-line",
+              )}
+            >
+              <option value="">{label}</option>
+              {options.map(([code, name]) => (
+                <option key={code} value={code}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          );
+        })}
+      </div>
+
       {/* Pipeline filter */}
       <div className="flex flex-wrap gap-1 border-b border-line px-4 py-2.5">
         <button
@@ -160,7 +233,7 @@ export function InquiriesTable({
             !activeStatus ? "bg-brand-tint text-brand" : "text-muted hover:text-ink",
           )}
         >
-          All {total}
+          All {allCount}
         </button>
         {PIPELINE.map((status) => (
           <button
@@ -213,7 +286,7 @@ export function InquiriesTable({
           <EmptyState
             icon={<Inbox className="size-8" />}
             title="No inquiries here"
-            description="They arrive the moment someone presses Send Inquiry on the storefront."
+            description="They arrive the moment someone sends a brief from the website. If you have a filter on, try clearing it."
           />
         </div>
       ) : (
@@ -232,7 +305,7 @@ export function InquiriesTable({
                     aria-label="Select all on this page"
                   />
                 </th>
-                {["Reference", "Customer", "Items", "Estimate", "Status", "Received"].map(
+                {["Reference", "Customer", "Request", "Needed by", "Estimate", "Status", "Received"].map(
                   (h) => (
                     <th
                       key={h}
@@ -246,7 +319,10 @@ export function InquiriesTable({
             </thead>
             <tbody className="divide-y divide-line">
               {inquiries.map((inquiry) => (
-                <tr key={inquiry.id} className="hover:bg-surface">
+                <tr
+                  key={inquiry.id}
+                  className={inquiry.overdue ? "bg-warning-tint" : "hover:bg-surface"}
+                >
                   <td className="px-4 py-2.5">
                     <Checkbox
                       checked={selected.has(inquiry.id)}
@@ -268,12 +344,17 @@ export function InquiriesTable({
                     >
                       #{inquiry.ref}
                     </Link>
-                    <p className="text-[11px] lowercase text-faint">{inquiry.source}</p>
+                    <p className="text-[11px] text-muted">
+                      {[inquiry.source, inquiry.channel].filter(Boolean).join(", ")}
+                    </p>
                   </td>
                   <td className="px-3 py-2.5">
                     <p className="text-xs font-medium text-ink">
-                      {inquiry.name || inquiry.company || "Anonymous"}
+                      {inquiry.company || inquiry.name || "Anonymous"}
                     </p>
+                    {inquiry.company && inquiry.name ? (
+                      <p className="text-[11px] text-muted">{inquiry.name}</p>
+                    ) : null}
                     {inquiry.phone ? (
                       <p className="text-[11px] tabular-nums text-faint">
                         {inquiry.phone}
@@ -281,9 +362,22 @@ export function InquiriesTable({
                     ) : null}
                   </td>
                   <td className="max-w-xs px-3 py-2.5">
+                    {inquiry.purpose ? (
+                      <p className="text-xs font-medium text-ink">{inquiry.purpose}</p>
+                    ) : null}
                     <p className="truncate text-xs text-muted" title={inquiry.summary}>
-                      {inquiry.summary || `${inquiry.itemCount} items`}
+                      {inquiry.summary || "No items chosen"}
                     </p>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-xs text-ink">
+                    {inquiry.neededBy
+                      ? new Date(inquiry.neededBy).toLocaleDateString("en-GB", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                          timeZone: "UTC",
+                        })
+                      : "—"}
                   </td>
                   <td className="px-3 py-2.5 text-xs font-medium tabular-nums text-ink">
                     {inquiry.totalEstimate ? formatBDT(inquiry.totalEstimate) : "—"}
@@ -300,6 +394,9 @@ export function InquiriesTable({
                       hour: "2-digit",
                       minute: "2-digit",
                     })}
+                    {inquiry.overdue ? (
+                      <p className="font-medium text-warning">Waiting too long</p>
+                    ) : null}
                   </td>
                 </tr>
               ))}

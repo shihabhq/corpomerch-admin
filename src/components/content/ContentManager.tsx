@@ -102,6 +102,7 @@ export function ContentManager({
       });
       if (result.ok) {
         toast.success(editing ? "Saved" : "Created");
+        if (result.warning) toast.warning(result.warning, { duration: 12000 });
         setOpen(false);
         router.refresh();
       } else {
@@ -117,6 +118,7 @@ export function ContentManager({
       const result = await deleteContent(kind, row.id);
       if (result.ok) {
         toast.success("Deleted");
+        if (result.warning) toast.warning(result.warning, { duration: 12000 });
         router.refresh();
       } else {
         toast.error(result.error);
@@ -235,7 +237,12 @@ export function ContentManager({
                     key={field.name}
                     className="flex items-center justify-between rounded-lg bg-surface px-3 py-2.5 sm:col-span-2"
                   >
-                    <Label htmlFor={id}>{field.label}</Label>
+                    <div>
+                      <Label htmlFor={id}>{field.label}</Label>
+                      {field.hint ? (
+                        <p className="text-xs text-muted">{field.hint}</p>
+                      ) : null}
+                    </div>
                     <Switch
                       id={id}
                       checked={Boolean(value)}

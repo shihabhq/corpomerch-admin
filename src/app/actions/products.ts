@@ -5,6 +5,8 @@ import { Prisma } from "@prisma/client";
 
 import { assertAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { addRedirect, joinWarnings } from "@/lib/redirects";
+import { notifyStorefront } from "@/lib/storefront";
 import { productFormSchema, type ProductFormValues } from "@/lib/validation";
 
 /**
@@ -16,7 +18,8 @@ import { productFormSchema, type ProductFormValues } from "@/lib/validation";
  */
 
 export type ActionResult<T = void> =
-  | { ok: true; data: T }
+  /** `warning`: saved, but the live site needs attention. Always show it. */
+  | { ok: true; data: T; warning?: string }
   | { ok: false; error: string; field?: string };
 
 const D = (n: number) => new Prisma.Decimal(n);
@@ -70,28 +73,90 @@ export async function recomputeProductPricing(productId: string) {
   });
 }
 
-/** Tell the storefront to drop its ISR cache. Never let this break a save. */
-async function notifyStorefront(slug?: string) {
-  const url = process.env.STOREFRONT_URL;
-  const secret = process.env.REVALIDATE_SECRET;
-  if (!url || !secret) return;
-
-  const paths = ["/", "/products", "/sitemap.xml"];
-  if (slug) paths.push(`/products/${slug}`);
-
-  try {
-    await fetch(`${url}/api/revalidate`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${secret}`,
+/** What the public site shows for these products, before or after a change. */
+async function readPublicState(ids: string[]) {
+  const rows = await prisma.product.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true,
+      slug: true,
+      status: true,
+      publishedAt: true,
+      deletedAt: true,
+      categories: {
+        orderBy: { isPrimary: "desc" },
+        select: {
+          category: {
+            select: {
+              slug: true,
+              status: true,
+              deletedAt: true,
+              parent: { select: { slug: true } },
+            },
+          },
+        },
       },
-      body: JSON.stringify({ paths }),
-      signal: AbortSignal.timeout(5000),
-    });
-  } catch (error) {
-    console.warn("[revalidate] storefront did not respond", error);
+    },
+  });
+
+  return rows.map((row) => {
+    const categories = row.categories.map((c) => c.category);
+    const primary = categories.find((c) => c.status === "PUBLISHED" && !c.deletedAt);
+    return {
+      id: row.id,
+      path: `/products/${row.slug}`,
+      isLive: row.status === "PUBLISHED" && !row.deletedAt,
+      isArchived: row.status === "ARCHIVED" || row.deletedAt !== null,
+      wasEverLive: row.publishedAt !== null,
+      /** Closest live page once this product is gone. */
+      fallbackPath: primary ? `/categories/${primary.slug}` : "/products",
+      paths: [
+        `/products/${row.slug}`,
+        ...categories.flatMap((c) => [
+          `/categories/${c.slug}`,
+          ...(c.parent ? [`/categories/${c.parent.slug}`] : []),
+        ]),
+      ],
+    };
+  });
+}
+
+type PublicState = Awaited<ReturnType<typeof readPublicState>>;
+
+/**
+ * Redirects any address that stopped working, then refreshes each product's
+ * page, its categories, /products, the homepage and the sitemap. Returns a
+ * warning to show the admin, if anything failed.
+ */
+async function publishChanges(before: PublicState, ids: string[]) {
+  const after = await readPublicState(ids);
+  const warnings: (string | undefined)[] = [];
+
+  for (const old of before) {
+    const now = after.find((row) => row.id === old.id);
+    if (!now || !old.wasEverLive) continue;
+
+    if (now.isLive && now.path !== old.path) {
+      warnings.push(await addRedirect(old.path, now.path));
+    } else if (now.isArchived && (!old.isArchived || now.path !== old.path)) {
+      warnings.push(await addRedirect(old.path, now.fallbackPath));
+    }
   }
+
+  // Redirects first, so the refreshed page already finds them.
+  warnings.push(
+    await notifyStorefront({
+      paths: [
+        "/",
+        "/products",
+        "/request-quote",
+        "/sitemap.xml",
+        ...before.flatMap((row) => row.paths),
+        ...after.flatMap((row) => row.paths),
+      ],
+    }),
+  );
+  return joinWarnings(...warnings);
 }
 
 // ─── Save (create or update) ─────────────────────────────────────────────────
@@ -114,6 +179,8 @@ export async function saveProduct(
   const data = parsed.data;
 
   try {
+    const before = data.id ? await readPublicState([data.id]) : [];
+
     const productId = await prisma.$transaction(async (tx) => {
       // ── Product row ──
       const base = {
@@ -365,9 +432,9 @@ export async function saveProduct(
 
     revalidatePath("/products");
     revalidatePath(`/products/${productId}`);
-    await notifyStorefront(data.slug);
+    const warning = await publishChanges(before, [productId]);
 
-    return { ok: true, data: { id: productId, slug: data.slug } };
+    return { ok: true, data: { id: productId, slug: data.slug }, warning };
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -401,6 +468,7 @@ export async function setProductStatus(
   const auth = await assertAdmin();
   if (!auth.ok) return { ok: false, error: auth.error };
 
+  const before = await readPublicState(ids);
   await prisma.product.updateMany({
     where: { id: { in: ids } },
     data: {
@@ -410,14 +478,15 @@ export async function setProductStatus(
   });
 
   revalidatePath("/products");
-  await notifyStorefront();
-  return { ok: true, data: undefined };
+  const warning = await publishChanges(before, ids);
+  return { ok: true, data: undefined, warning };
 }
 
 export async function deleteProducts(ids: string[]): Promise<ActionResult> {
   const auth = await assertAdmin();
   if (!auth.ok) return { ok: false, error: auth.error };
 
+  const before = await readPublicState(ids);
   // Soft delete — inquiry history references these rows.
   await prisma.product.updateMany({
     where: { id: { in: ids } },
@@ -425,8 +494,8 @@ export async function deleteProducts(ids: string[]): Promise<ActionResult> {
   });
 
   revalidatePath("/products");
-  await notifyStorefront();
-  return { ok: true, data: undefined };
+  const warning = await publishChanges(before, ids);
+  return { ok: true, data: undefined, warning };
 }
 
 export async function duplicateProduct(

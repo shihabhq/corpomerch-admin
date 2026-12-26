@@ -53,10 +53,13 @@ enum OptionDisplay {
   IMAGE
 }
 
+/// Where the visitor started the request.
 enum InquirySource {
   PRODUCT
   CART
   CONTACT
+  /// The brief form, opened without a product or a quote list
+  BRIEF
 }
 
 enum InquiryStatus {
@@ -377,6 +380,27 @@ model Inquiry {
   userAgent String? @map("user_agent")
   referer   String?
 
+  /// Made in the browser, one per request. Sending again updates the same row.
+  clientKey String? @unique @map("client_key") @db.Uuid
+
+  /// Answers from the brief. The codes are listed in the client's data/brief.ts.
+  useCase       String?   @map("use_case")
+  quantityBand  String?   @map("quantity_band")
+  neededBy      DateTime? @map("needed_by") @db.Date
+  budgetNote    String?   @map("budget_note")
+  /// "one" or "several" delivery locations
+  deliveryScope String?   @map("delivery_scope")
+  artworkReady  Boolean?  @map("artwork_ready")
+  /// What the customer says. `channel` is what the browser says.
+  heardFrom     String?   @map("heard_from")
+
+  /// First visit: google, bing, chatgpt, ... direct, other. null = unknown.
+  channel       String?
+  landingPath   String? @map("landing_path")
+  firstReferrer String? @map("first_referrer")
+  /// { source, medium, campaign, term, content }
+  utm           Json?
+
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -385,6 +409,7 @@ model Inquiry {
 
   @@index([status, createdAt])
   @@index([createdAt])
+  @@index([neededBy])
   @@map("inquiries")
 }
 
@@ -471,6 +496,15 @@ model PortfolioItem {
   summary     String?
   description String?
   eventDate   DateTime? @map("event_date") @db.Date
+
+  industry       String?
+  services       String[] @default([])
+  /// e.g. "1,200 kits". Real figures only.
+  quantityNote   String?  @map("quantity_note")
+  leadTimeNote   String?  @map("lead_time_note")
+  isFeatured     Boolean  @default(false) @map("is_featured")
+  /// The website shows the client's name only when this is true.
+  clientApproved Boolean  @default(false) @map("client_approved")
 
   coverPath String?  @map("cover_path")
   gallery   Json     @default("[]")
@@ -636,7 +670,6 @@ model ConnectProfile {
   /// Ordered array of { id, kind, label?, value }. Order is meaningful.
   items Json @default("[]")
 
-
   /// Owner-defined sections below the contact list, in display order. Each is
   /// { id, type: "timeline" | "text" | "tags" | "cards", title, ... } — see corpomerch-connect/src/lib/sections.ts.
   sections Json @default("[]")
@@ -672,4 +705,17 @@ model ConnectEmailVerification {
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@map("connect_email_verifications")
+}
+
+/// Where a page that changed its slug or was archived now lives. The storefront
+/// reads it only when an address has no page, so it never hides a live one.
+model SlugRedirect {
+  id       String @id @default(uuid()) @db.Uuid
+  /// Site path, e.g. "/products/id-card-rfid"
+  fromPath String @unique @map("from_path")
+  toPath   String @map("to_path")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("slug_redirects")
 }
