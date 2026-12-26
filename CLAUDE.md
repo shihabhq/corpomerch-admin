@@ -2,7 +2,7 @@
 
 # CorpoMerch — Admin Panel (`corpomerch-admin`)
 
-Internal back-office for **CorpoMerch by Backstage**. Manages the product catalogue, pricing,
+Internal back-office for **CorpoMerch**. Manages the product catalogue, pricing,
 site content, and the WhatsApp inquiry inbox for the storefront in `../corpomerch-client`.
 
 **This app owns the database.** The Prisma schema and every migration live here. The storefront
@@ -57,14 +57,12 @@ CorpoMerch red is reserved for destructive/primary accents.
 ```
 prisma/schema.prisma        canonical — edit here, nowhere else
 prisma/migrations/          committed, ordered, never edited after being applied
-prisma/seed.ts              idempotent, re-runnable
+prisma/seed.ts              never against production (section 12)
 ```
 
 - **Never modify the database by hand** (no Supabase Studio table edits, no ad-hoc SQL in the
-  dashboard). Every change is `prisma migrate dev --name <what_changed>`.
-- Things Prisma's DSL cannot express — tsvector + trigger, `pg_trgm` indexes, partial unique
-  indexes, `ENABLE ROW LEVEL SECURITY`, storage buckets — go in a **hand-edited migration**
-  created with `prisma migrate dev --create-only`.
+  dashboard). Every schema change is a hand-written, additive SQL migration, applied as described
+  in section 12.
 - After any schema change, tell the storefront: `cd ../corpomerch-client && npm run sync:schema && npx prisma generate`.
 - `DATABASE_URL` is the Supabase **pooler** (port 6543, `?pgbouncer=true&connection_limit=1`);
   `DIRECT_URL` is the direct connection (port 5432) used by `migrate`. Both are required.
@@ -262,7 +260,7 @@ DIRECT_URL                          Supabase direct, port 5432 — migrations on
 NEXT_PUBLIC_SUPABASE_URL
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY  anon key — Auth and public Storage reads only
 SUPABASE_SECRET_KEY                 service role — prisma/seed.ts ONLY, never imported by app code
-STOREFRONT_URL                      https://corpomerch.com
+STOREFRONT_URL                      https://www.corpomerch.com
 REVALIDATE_SECRET                   shared with the storefront's /api/revalidate
 ```
 
@@ -274,10 +272,9 @@ rotated before this repo goes anywhere.
 ```
 npm run dev
 npm run build                                   must pass clean before hand-off
-npx prisma migrate dev --name <what_changed>
-npx prisma migrate dev --create-only            for hand-written SQL
-npx prisma studio
-npm run seed                                    tsx prisma/seed.ts — idempotent, safe to re-run
+npm run lint | npm test
+npm run db:deploy                               live database, only after approval (section 12)
+npx prisma studio                               live database, look but do not edit
 ```
 
 ---
@@ -287,4 +284,39 @@ npm run seed                                    tsx prisma/seed.ts — idempoten
 - `/connect` creates card links (`ConnectCard`). A customer claims one by registering at `<CONNECT_APP_URL>/<slug>` in `../corpomerch-connect` — this app never creates customer accounts.
 - Schema for `connect_cards` / `connect_profiles` lives here; after changes run `npm run sync:schema` in both `corpomerch-client` and `corpomerch-connect`.
 - `CONNECT_APP_URL` is the public origin of the Connect app.
-- `npm run seed -- --only=connect-plus` loads just the Connect Plus product without touching other catalogue rows.
+- `npm run seed -- --only=connect-plus` loads just the Connect Plus product without touching other catalogue rows. It writes to the live database, so it needs approval too.
+
+---
+
+## 12. The live site and database
+
+**The database in `.env` is production.**
+
+- Never run `prisma migrate dev`, `migrate reset`, `db push` or the seed against it.
+- To change the schema: edit `schema.prisma`, write additive SQL in
+  `prisma/migrations/<timestamp>_<name>/migration.sql`, show the SQL, wait for approval, then run
+  `prisma migrate deploy`. New columns are nullable or have a default. New tables enable row level
+  security in the same migration.
+- Run the migration before deploying code that needs it.
+
+**Refreshing the website**
+
+- `STOREFRONT_URL` must be `https://www.corpomerch.com`. The bare domain redirects, and a redirect
+  drops the authorisation header. `resolveStorefrontUrl()` corrects it, but set it properly anyway.
+- Everything goes through `notifyStorefront()` in `src/lib/storefront.ts`. It checks `response.ok` and
+  returns a warning. Pass it back as `warning` in the `ActionResult` and show it with
+  `toast.warning`. Never swallow it.
+- Saving a product refreshes its page, its categories, `/products`, `/` and `/sitemap.xml`.
+- Categories and site settings appear on every page, so they send `{ everything: true }`.
+
+**Addresses**
+
+- Changing a published slug, or archiving or deleting something published, creates a redirect with
+  `addRedirect()`. This covers products, categories and portfolio items.
+
+**Site settings** are the source for phone, WhatsApp, email, address and social links. The storefront
+uses its own constants only when a field is blank.
+
+**SEO fields** on products accept a `{price}` token, filled with the current lowest price. The form and
+the dashboard warn when someone types a taka amount. `src/lib/seo-text.ts` has a twin in the
+storefront; change both.

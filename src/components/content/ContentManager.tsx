@@ -102,6 +102,7 @@ export function ContentManager({
       });
       if (result.ok) {
         toast.success(editing ? "Saved" : "Created");
+        if (result.warning) toast.warning(result.warning, { duration: 12000 });
         setOpen(false);
         router.refresh();
       } else {
@@ -117,6 +118,7 @@ export function ContentManager({
       const result = await deleteContent(kind, row.id);
       if (result.ok) {
         toast.success("Deleted");
+        if (result.warning) toast.warning(result.warning, { duration: 12000 });
         router.refresh();
       } else {
         toast.error(result.error);

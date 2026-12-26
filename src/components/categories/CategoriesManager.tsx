@@ -70,6 +70,7 @@ export function CategoriesManager({ categories }: { categories: CategoryRow[] })
       });
       if (result.ok) {
         toast.success(draft.id ? "Category saved" : "Category created");
+        if (result.warning) toast.warning(result.warning, { duration: 12000 });
         setOpen(false);
         router.refresh();
       } else {
@@ -84,6 +85,7 @@ export function CategoriesManager({ categories }: { categories: CategoryRow[] })
       const result = await deleteCategory(category.id);
       if (result.ok) {
         toast.success("Deleted");
+        if (result.warning) toast.warning(result.warning, { duration: 12000 });
         router.refresh();
       } else {
         toast.error(result.error);

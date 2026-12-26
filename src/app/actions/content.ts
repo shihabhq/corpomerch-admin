@@ -5,6 +5,8 @@ import { Prisma } from "@prisma/client";
 
 import { assertAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { addRedirect, joinWarnings } from "@/lib/redirects";
+import { notifyStorefront } from "@/lib/storefront";
 import { slugify } from "@/lib/utils";
 import type { ActionResult } from "@/app/actions/products";
 
@@ -15,25 +17,6 @@ import type { ActionResult } from "@/app/actions/products";
  * Same discipline as products: assertAdmin() first, then mutate, then
  * revalidate. Nothing here is heavy enough to need a transaction.
  */
-
-async function notifyStorefront(paths: string[] = ["/"]) {
-  const url = process.env.STOREFRONT_URL;
-  const secret = process.env.REVALIDATE_SECRET;
-  if (!url || !secret) return;
-  try {
-    await fetch(`${url}/api/revalidate`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${secret}`,
-      },
-      body: JSON.stringify({ paths }),
-      signal: AbortSignal.timeout(5000),
-    });
-  } catch {
-    // Cache busting is best-effort; ISR expiry is the backstop.
-  }
-}
 
 // ─── Site settings ───────────────────────────────────────────────────────────
 
@@ -70,11 +53,23 @@ export async function saveSiteSettings(
   });
 
   revalidatePath("/settings");
-  await notifyStorefront(["/", "/contact"]);
-  return { ok: true, data: undefined };
+  // Contact details are in the header and footer of every page.
+  const warning = await notifyStorefront({ everything: true });
+  return { ok: true, data: undefined, warning };
 }
 
 // ─── Categories ──────────────────────────────────────────────────────────────
+
+/** The parent's page when it is live, otherwise the full product list. */
+async function liveCategoryPath(id: string | null): Promise<string> {
+  const row = id
+    ? await prisma.category.findFirst({
+        where: { id, status: "PUBLISHED", deletedAt: null },
+        select: { slug: true },
+      })
+    : null;
+  return row ? `/categories/${row.slug}` : "/products";
+}
 
 export async function saveCategory(input: {
   id?: string;
@@ -102,13 +97,40 @@ export async function saveCategory(input: {
   };
 
   try {
+    const before = input.id
+      ? await prisma.category.findUnique({
+          where: { id: input.id },
+          select: { slug: true, status: true },
+        })
+      : null;
+
     const row = input.id
       ? await prisma.category.update({ where: { id: input.id }, data })
       : await prisma.category.create({ data });
 
+    let redirectWarning: string | undefined;
+    if (before?.status === "PUBLISHED") {
+      if (row.status === "PUBLISHED" && row.slug !== before.slug) {
+        redirectWarning = await addRedirect(
+          `/categories/${before.slug}`,
+          `/categories/${row.slug}`,
+        );
+      } else if (row.status === "ARCHIVED") {
+        redirectWarning = await addRedirect(
+          `/categories/${before.slug}`,
+          await liveCategoryPath(row.parentId),
+        );
+      }
+    }
+
     revalidatePath("/categories");
-    await notifyStorefront(["/", "/products"]);
-    return { ok: true, data: { id: row.id } };
+    // The category menu is on every page.
+    const refreshWarning = await notifyStorefront({ everything: true });
+    return {
+      ok: true,
+      data: { id: row.id },
+      warning: joinWarnings(redirectWarning, refreshWarning),
+    };
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -144,10 +166,22 @@ export async function deleteCategory(id: string): Promise<ActionResult> {
     return { ok: false, error: "Remove or re-parent the sub-categories first." };
   }
 
-  await prisma.category.delete({ where: { id } });
+  const removed = await prisma.category.delete({ where: { id } });
+  const redirectWarning =
+    removed.status === "PUBLISHED"
+      ? await addRedirect(
+          `/categories/${removed.slug}`,
+          await liveCategoryPath(removed.parentId),
+        )
+      : undefined;
+
   revalidatePath("/categories");
-  await notifyStorefront(["/", "/products"]);
-  return { ok: true, data: undefined };
+  const refreshWarning = await notifyStorefront({ everything: true });
+  return {
+    ok: true,
+    data: undefined,
+    warning: joinWarnings(redirectWarning, refreshWarning),
+  };
 }
 
 // ─── Simple content collections ──────────────────────────────────────────────
@@ -185,6 +219,7 @@ export async function saveContent(
 
   try {
     let rowId: string;
+    let warning: string | undefined;
 
     switch (kind) {
       case "faq": {
@@ -202,7 +237,7 @@ export async function saveContent(
           ? await prisma.faq.update({ where: { id }, data })
           : await prisma.faq.create({ data });
         rowId = row.id;
-        await notifyStorefront(["/faq", "/"]);
+        warning = await notifyStorefront({ paths: ["/faq"] });
         break;
       }
 
@@ -219,7 +254,7 @@ export async function saveContent(
           ? await prisma.partner.update({ where: { id }, data })
           : await prisma.partner.create({ data });
         rowId = row.id;
-        await notifyStorefront(["/partners", "/"]);
+        // Not shown on the site: /partners redirects to /clients.
         break;
       }
 
@@ -241,7 +276,7 @@ export async function saveContent(
           ? await prisma.testimonial.update({ where: { id }, data })
           : await prisma.testimonial.create({ data });
         rowId = row.id;
-        await notifyStorefront(["/"]);
+        warning = await notifyStorefront({ paths: ["/"] });
         break;
       }
 
@@ -264,7 +299,7 @@ export async function saveContent(
           ? await prisma.homepageBanner.update({ where: { id }, data })
           : await prisma.homepageBanner.create({ data });
         rowId = row.id;
-        await notifyStorefront(["/"]);
+        warning = await notifyStorefront({ paths: ["/"] });
         break;
       }
 
@@ -282,17 +317,44 @@ export async function saveContent(
           status: (str("status") ?? "DRAFT") as "DRAFT" | "PUBLISHED" | "ARCHIVED",
           sortOrder: num("sortOrder"),
         };
+        const before = id
+          ? await prisma.portfolioItem.findUnique({
+              where: { id },
+              select: { slug: true, status: true },
+            })
+          : null;
         const row = id
           ? await prisma.portfolioItem.update({ where: { id }, data })
           : await prisma.portfolioItem.create({ data });
         rowId = row.id;
-        await notifyStorefront(["/portfolio", "/"]);
+
+        let redirectWarning: string | undefined;
+        if (before?.status === "PUBLISHED") {
+          const oldPath = `/portfolio/${before.slug}`;
+          if (row.status === "PUBLISHED" && row.slug !== before.slug) {
+            redirectWarning = await addRedirect(oldPath, `/portfolio/${row.slug}`);
+          } else if (row.status === "ARCHIVED") {
+            redirectWarning = await addRedirect(oldPath, "/portfolio");
+          }
+        }
+        warning = joinWarnings(
+          redirectWarning,
+          await notifyStorefront({
+            paths: [
+              "/",
+              "/portfolio",
+              "/sitemap.xml",
+              `/portfolio/${row.slug}`,
+              ...(before ? [`/portfolio/${before.slug}`] : []),
+            ],
+          }),
+        );
         break;
       }
     }
 
     revalidatePath(`/${kind === "faq" ? "faqs" : `${kind}s`}`);
-    return { ok: true, data: { id: rowId } };
+    return { ok: true, data: { id: rowId }, warning };
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -312,27 +374,39 @@ export async function deleteContent(
   const auth = await assertAdmin();
   if (!auth.ok) return { ok: false, error: auth.error };
 
+  let warning: string | undefined;
+
   switch (kind) {
     case "faq":
       await prisma.faq.delete({ where: { id } });
+      warning = await notifyStorefront({ paths: ["/faq"] });
       break;
     case "partner":
       await prisma.partner.delete({ where: { id } });
       break;
     case "testimonial":
       await prisma.testimonial.delete({ where: { id } });
+      warning = await notifyStorefront({ paths: ["/"] });
       break;
     case "banner":
       await prisma.homepageBanner.delete({ where: { id } });
+      warning = await notifyStorefront({ paths: ["/"] });
       break;
-    case "portfolio":
-      await prisma.portfolioItem.delete({ where: { id } });
+    case "portfolio": {
+      const removed = await prisma.portfolioItem.delete({ where: { id } });
+      const path = `/portfolio/${removed.slug}`;
+      warning = joinWarnings(
+        removed.status === "PUBLISHED"
+          ? await addRedirect(path, "/portfolio")
+          : undefined,
+        await notifyStorefront({ paths: ["/", "/portfolio", "/sitemap.xml", path] }),
+      );
       break;
+    }
   }
 
   revalidatePath(`/${kind === "faq" ? "faqs" : `${kind}s`}`);
-  await notifyStorefront(["/"]);
-  return { ok: true, data: undefined };
+  return { ok: true, data: undefined, warning };
 }
 
 // ─── Admin users ─────────────────────────────────────────────────────────────

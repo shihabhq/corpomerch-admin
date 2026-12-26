@@ -44,6 +44,7 @@ import { SPEC_TEMPLATES } from "@/config/spec-templates";
 import { buildTierRanges, resolvePrice } from "@/lib/pricing";
 import { imageUrl } from "@/lib/storage";
 import { processAndUpload } from "@/lib/upload";
+import { fillPriceToken, hasTypedPrice } from "@/lib/seo-text";
 import { cn, formatBDT, formatTierRange, slugify } from "@/lib/utils";
 import {
   DISPLAYS,
@@ -108,6 +109,19 @@ export function ProductForm({
 
   const axis1 = watchedOptions.find((o) => o?.position === 1);
 
+  // ── SEO preview: what {price} becomes on the live page ──
+  const tierPrices = watchedSkus
+    .filter((sku) => sku?.isActive && !sku.priceOnRequest)
+    .flatMap((sku) => sku.tiers ?? [])
+    .map((tier) => tier.unitPrice)
+    .filter((price) => Number.isFinite(price));
+  const lowestPrice =
+    watch("pricingMode") !== "ON_REQUEST" && tierPrices.length > 0
+      ? formatBDT(Math.min(...tierPrices))
+      : null;
+  const seoTitle = watch("seoTitle");
+  const seoDescription = watch("seoDescription");
+
   // Which tabs carry a validation error — shown as a dot on the tab.
   const tabErrors = {
     basics: Boolean(
@@ -132,6 +146,7 @@ export function ProductForm({
       const result = await saveProduct(values);
       if (result.ok) {
         toast.success(isNew ? "Product created" : "Changes saved");
+        if (result.warning) toast.warning(result.warning, { duration: 12000 });
         if (isNew) router.push(`/products/${result.data.id}`);
         else router.refresh();
       } else {
@@ -715,17 +730,19 @@ export function ProductForm({
                   label="SEO title"
                   htmlFor="seoTitle"
                   error={errors.seoTitle?.message}
-                  hint={`${(watch("seoTitle") ?? "").length}/70 — leave blank to auto-generate from the product name.`}
+                  hint={`${(seoTitle ?? "").length}/70. Write {price} for the current lowest price. Leave blank to use the product name.`}
                 >
                   <Input id="seoTitle" {...register("seoTitle")} />
+                  <SeoPriceNote text={seoTitle} price={lowestPrice} />
                 </Field>
                 <Field
                   label="Meta description"
                   htmlFor="seoDescription"
                   error={errors.seoDescription?.message}
-                  hint={`${(watch("seoDescription") ?? "").length}/180 — lead with the starting price and MOQ; those are what people search for.`}
+                  hint={`${(seoDescription ?? "").length}/180. Aim for 120 to 155. Write {price} for the current lowest price.`}
                 >
                   <Textarea id="seoDescription" rows={4} {...register("seoDescription")} />
+                  <SeoPriceNote text={seoDescription} price={lowestPrice} />
                 </Field>
               </div>
             </Card>
@@ -738,11 +755,11 @@ export function ProductForm({
                     {storefrontUrl.replace(/^https?:\/\//, "")} › products › {slug}
                   </p>
                   <p className="mt-1 truncate text-lg text-[#1a0dab]">
-                    {watch("seoTitle") ||
-                      `${watch("name") || "Product"} — Custom Printing & Bulk Pricing`}
+                    {fillPriceToken(seoTitle, lowestPrice) ||
+                      `${watch("name") || "Product"}: Custom Printing & Bulk Pricing`}
                   </p>
                   <p className="mt-1 line-clamp-2 text-sm text-[#4d5156]">
-                    {watch("seoDescription") ||
+                    {fillPriceToken(seoDescription, lowestPrice) ||
                       watch("shortDescription") ||
                       "Add a meta description to control what appears here."}
                   </p>
@@ -757,6 +774,27 @@ export function ProductForm({
 }
 
 // ─── Small shared control ────────────────────────────────────────────────────
+
+/** A warning, not an error: the product still saves. */
+function SeoPriceNote({
+  text,
+  price,
+}: {
+  text: string | null | undefined;
+  price: string | null;
+}) {
+  const message = hasTypedPrice(text)
+    ? "This has a typed price, which will be wrong after the next price change. Use {price} instead."
+    : text?.trim() && fillPriceToken(text, price) === null
+      ? "This product has no listed price, so the website will ignore this text while it contains {price}."
+      : null;
+
+  return message ? (
+    <p role="status" className="text-xs font-medium text-warning">
+      {message}
+    </p>
+  ) : null;
+}
 
 function IconButton({
   label,

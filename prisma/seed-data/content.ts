@@ -16,7 +16,7 @@
 export const siteSettings = {
   id: 1,
   whatsappNumber: "8801633584905",
-  contactEmail: "backstageltd.int@gmail.com",
+  contactEmail: "corpomerchbd@gmail.com",
   contactPhone: "+880 1633-584905",
   addressLine: "Shop 128, 68-69 Concept Tower, Greenroad, Panthapath",
   addressCity: "Dhaka 1205, Bangladesh",
@@ -26,7 +26,7 @@ export const siteSettings = {
   linkedinUrl: null as string | null,
   defaultSeoTitle: "CorpoMerch — Custom Corporate Merchandise & Print in Dhaka",
   defaultSeoDescription:
-    "CorpoMerch by Backstage supplies customised corporate merchandise and print across Bangladesh — ID cards, lanyards, drinkware, pens, bags, certificates, banners and complete event kits. Bulk pricing, low MOQs, quotes on WhatsApp.",
+    "CorpoMerch supplies customised corporate merchandise and print across Bangladesh — ID cards, lanyards, drinkware, pens, bags, certificates, banners and complete event kits. Bulk pricing, low MOQs, quotes on WhatsApp.",
   announcementText:
     "Bulk pricing on every product — send your quantity on WhatsApp for a same-day quote.",
   announcementActive: true,

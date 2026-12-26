@@ -97,11 +97,12 @@ export function ProductsTable({
     });
   }
 
-  function run(label: string, fn: () => Promise<{ ok: boolean; error?: string }>) {
+  function run(label: string, fn: () => Promise<{ ok: boolean; error?: string; warning?: string }>) {
     startTransition(async () => {
       const result = await fn();
       if (result.ok) {
         toast.success(label);
+        if (result.warning) toast.warning(result.warning, { duration: 12000 });
         setSelected(new Set());
         router.refresh();
       } else {

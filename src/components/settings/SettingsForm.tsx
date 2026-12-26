@@ -33,6 +33,7 @@ export function SettingsForm({ defaults }: { defaults: Values }) {
       const result = await saveSiteSettings(values);
       if (result.ok) {
         toast.success("Settings saved");
+        if (result.warning) toast.warning(result.warning, { duration: 12000 });
         router.refresh();
       } else {
         toast.error(result.error);
@@ -47,7 +48,7 @@ export function SettingsForm({ defaults }: { defaults: Values }) {
       <Card>
         <CardHeader
           title="Contact"
-          description="Used across the storefront footer, contact page and LocalBusiness structured data."
+          description="Shown on every page of the website, in WhatsApp links and in search data."
         />
         <div className="grid gap-4 p-5 sm:grid-cols-2">
           <Field
@@ -164,7 +165,7 @@ export function SettingsForm({ defaults }: { defaults: Values }) {
       <Card>
         <CardHeader
           title="Default SEO"
-          description="Fallback title and description for pages that do not set their own."
+          description="Not used by the website yet. Each page sets its own title and description."
         />
         <div className="space-y-4 p-5">
           <Field label="Default title" htmlFor="defaultSeoTitle">
